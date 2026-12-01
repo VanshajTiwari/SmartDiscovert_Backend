@@ -5,6 +5,7 @@ const { Server } = require('socket.io');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const logger = require('./src/config/logger');
 
 const connectDB = require('./src/config/db');
 const { initRedis } = require('./src/config/redis');
@@ -88,7 +89,11 @@ app.use(['/api', '/v1'], async (req, res, next) => {
     await connectDB();
     initRedis();
   } catch (err) {
-    console.error('[API Middleware DB Error]:', err.message);
+    logger.error('API request database initialization failed', {
+      method: req.method,
+      path: req.path,
+      error: err
+    });
   }
   next();
 });
@@ -120,13 +125,12 @@ const startServer = async () => {
   initRedis();
 
   server.listen(PORT, () => {
-    console.log(`===============================================`);
-    console.log(`  HingeBot Backend Server Running`);
-    console.log(`  Port:        ${PORT}`);
-    console.log(`  Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log(`  REST API:    http://localhost:${PORT}/api/v1`);
-    console.log(`  Health:      http://localhost:${PORT}/health`);
-    console.log(`===============================================`);
+    logger.info('Backend server listening', {
+      port: PORT,
+      environment: process.env.NODE_ENV || 'development',
+      apiUrl: `http://localhost:${PORT}/api/v1`,
+      healthUrl: `http://localhost:${PORT}/health`
+    });
   });
 };
 
@@ -137,16 +141,16 @@ if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
 
 // Graceful shutdown handling (for standalone process)
 const handleShutdown = async (signal) => {
-  console.log(`\n[Process] Received ${signal}. Gracefully shutting down...`);
+  logger.info('Graceful shutdown started', { signal });
   server.close(async () => {
-    console.log('[HTTP] Server closed.');
+    logger.info('HTTP server closed');
     const mongoose = require('mongoose');
     try {
       await mongoose.connection.close(false);
-      console.log('[MongoDB] Connection closed.');
+      logger.info('MongoDB connection closed');
       process.exit(0);
     } catch (error) {
-      console.error('[MongoDB] Error closing connection:', error.message);
+      logger.error('MongoDB connection close failed', { error });
       process.exitCode = 1;
     }
   });

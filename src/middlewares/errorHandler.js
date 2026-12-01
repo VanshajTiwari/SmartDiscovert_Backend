@@ -1,6 +1,8 @@
 /**
  * Centralized Error Handling Middleware for Express
  */
+const logger = require('../config/logger');
+
 const notFoundHandler = (req, res, next) => {
   res.status(404).json({
     success: false,
@@ -9,8 +11,6 @@ const notFoundHandler = (req, res, next) => {
 };
 
 const errorHandler = (err, req, res, next) => {
-  console.error(`[Error] ${req.method} ${req.originalUrl} - ${err.message}`);
-
   let statusCode = err.statusCode || res.statusCode !== 200 ? res.statusCode : 500;
   if (statusCode === 200) statusCode = 500;
   let message = err.message || 'Internal Server Error';
@@ -40,6 +40,13 @@ const errorHandler = (err, req, res, next) => {
     statusCode = 400;
     message = 'Malformed JSON payload in request body';
   }
+
+  logger.error('Request failed', {
+    method: req.method,
+    path: req.path,
+    statusCode,
+    error: err
+  });
 
   res.status(statusCode).json({
     success: false,

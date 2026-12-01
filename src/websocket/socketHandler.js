@@ -2,6 +2,7 @@ const Device = require('../models/Device');
 const Session = require('../models/Session');
 const EventLog = require('../models/EventLog');
 const CommandQueue = require('../models/CommandQueue');
+const logger = require('../config/logger');
 
 let ioInstance = null;
 
@@ -54,16 +55,16 @@ const initSocketHandler = (io) => {
     // If Admin/Dashboard client connected
     if (socket.isAdmin) {
       socket.join('dashboard');
-      console.log(`[Socket] Dashboard client connected: ${socket.id}`);
+      logger.info('Dashboard socket connected', { socketId: socket.id });
 
       socket.on('disconnect', () => {
-        console.log(`[Socket] Dashboard client disconnected: ${socket.id}`);
+        logger.info('Dashboard socket disconnected', { socketId: socket.id });
       });
       return;
     }
 
     const { deviceId } = socket;
-    console.log(`[Socket] Device connected: ${deviceId} (Socket: ${socket.id})`);
+    logger.info('Device socket connected', { deviceId, socketId: socket.id });
 
     // Add device to room and connection tracker
     socket.join(`device:${deviceId}`);
@@ -84,7 +85,7 @@ const initSocketHandler = (io) => {
         lastSeenAt: new Date()
       });
     } catch (err) {
-      console.error(`[Socket] Failed to mark device online: ${err.message}`);
+      logger.error('Failed to mark connected device online', { deviceId, error: err });
     }
 
     /**
@@ -139,7 +140,7 @@ const initSocketHandler = (io) => {
           timestamp: new Date()
         });
       } catch (err) {
-        console.error(`[Socket] Error processing device:heartbeat from ${deviceId}:`, err.message);
+        logger.error('Failed to process device heartbeat', { deviceId, error: err });
       }
     });
 
@@ -195,7 +196,7 @@ const initSocketHandler = (io) => {
           timestamp: eventLog.timestamp
         });
       } catch (err) {
-        console.error(`[Socket] Error processing event:logged from ${deviceId}:`, err.message);
+        logger.error('Failed to process logged device event', { deviceId, error: err });
       }
     });
 
@@ -215,13 +216,13 @@ const initSocketHandler = (io) => {
         }
         io.to('dashboard').emit('command:ack_update', { commandId, deviceId, status, resultMessage });
       } catch (err) {
-        console.error(`[Socket] Error processing command:ack:`, err.message);
+        logger.error('Failed to process command acknowledgement', { error: err });
       }
     });
 
     // Handle Disconnect
     socket.on('disconnect', async () => {
-      console.log(`[Socket] Device disconnected: ${deviceId} (${socket.id})`);
+      logger.info('Device socket disconnected', { deviceId, socketId: socket.id });
       const sockets = connectedDevices.get(deviceId);
       if (sockets) {
         sockets.delete(socket.id);
@@ -240,7 +241,7 @@ const initSocketHandler = (io) => {
               lastSeenAt: new Date()
             });
           } catch (err) {
-            console.error(`[Socket] Error marking device offline: ${err.message}`);
+            logger.error('Failed to mark disconnected device offline', { deviceId, error: err });
           }
         }
       }
@@ -257,7 +258,7 @@ const initSocketHandler = (io) => {
  */
 const sendSocketCommand = (deviceId, command, payload = {}, commandId = null) => {
   if (!ioInstance) {
-    console.warn('[Socket] Cannot send command: Socket.io not initialized.');
+    logger.warn('Cannot send socket command because Socket.io is not initialized');
     return false;
   }
 

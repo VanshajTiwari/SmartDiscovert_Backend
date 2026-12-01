@@ -13,6 +13,7 @@ const EventLog = require('../src/models/EventLog');
 const CommandQueue = require('../src/models/CommandQueue');
 const evaluationService = require('../src/services/evaluationService');
 const groqService = require('../src/services/groqService');
+const logger = require('../src/config/logger');
 
 assert(Device && Device.schema, 'Device model is missing or malformed');
 assert(BotConfig && BotConfig.schema, 'BotConfig model is missing or malformed');
@@ -20,6 +21,27 @@ assert(Session && Session.schema, 'Session model is missing or malformed');
 assert(EventLog && EventLog.schema, 'EventLog model is missing or malformed');
 assert(CommandQueue && CommandQueue.schema, 'CommandQueue model is missing or malformed');
 console.log('✓ Mongoose models initialized successfully');
+
+let capturedErrorLog = '';
+const originalStderrWrite = process.stderr.write;
+try {
+  process.stderr.write = chunk => {
+    capturedErrorLog += chunk;
+    return true;
+  };
+  logger.error('Logger redaction check', {
+    GROQ_API_KEY: 'gsk_test-secret',
+    prompt: 'private profile text',
+    event: 'evaluation'
+  });
+} finally {
+  process.stderr.write = originalStderrWrite;
+}
+const logEntry = JSON.parse(capturedErrorLog);
+assert.strictEqual(logEntry.level, 'error');
+assert.strictEqual(logEntry.context.GROQ_API_KEY, '[REDACTED]');
+assert.strictEqual(logEntry.context.prompt, '[REDACTED]');
+assert.strictEqual(logEntry.context.event, 'evaluation');
 
 assert.deepStrictEqual(
   groqService.sanitizeMatchedKeywords(

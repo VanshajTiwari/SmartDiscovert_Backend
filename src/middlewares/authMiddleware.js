@@ -1,6 +1,7 @@
 const Device = require('../models/Device');
 const BotConfig = require('../models/BotConfig');
 const Session = require('../models/Session');
+const logger = require('../config/logger');
 
 /**
  * Middleware to authenticate requests originating from registered Android devices.
@@ -72,7 +73,7 @@ const requireDeviceAuth = async (req, res, next) => {
             deviceHardwareId: device.deviceId
           });
 
-          console.log(`[Auth] Auto-registered new device: ${fallbackDeviceId}`);
+          logger.info('Device auto-registered during authentication', { deviceId: fallbackDeviceId });
         }
       }
     }
@@ -110,13 +111,14 @@ const requireDeviceAuth = async (req, res, next) => {
           deviceId: device._id,
           deviceHardwareId: device.deviceId
         });
-        console.log(`[Auth] Auto-provisioned default device: ${defaultId}`);
+        logger.info('Default device auto-provisioned', { deviceId: defaultId });
       }
     }
 
     // Attach device to request
     req.device = device;
     req.deviceId = device.deviceId;
+    logger.debug('Device request authenticated', { deviceId: device.deviceId });
     next();
   } catch (error) {
     next(error);

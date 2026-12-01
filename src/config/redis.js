@@ -1,5 +1,6 @@
 let redisClient = null;
 let connectionAttempted = false;
+const logger = require('./logger');
 
 const initRedis = () => {
   if (process.env.REDIS_ENABLED === 'true' && !connectionAttempted) {
@@ -51,16 +52,19 @@ const initRedis = () => {
       }
 
       redisClient.connect().then(() => {
-        console.log('[Redis] Connected successfully to Upstash / Redis instance.');
+        logger.info('Redis connected');
       }).catch((err) => {
         // In serverless, gracefully drop to in-memory mode without blocking
+        logger.warn('Redis connection failed; continuing without Redis', { error: err });
         redisClient = null;
       });
 
-      redisClient.on('error', () => {
+      redisClient.on('error', (err) => {
+        logger.error('Redis client error; continuing without Redis', { error: err });
         redisClient = null;
       });
     } catch (err) {
+      logger.error('Redis initialization failed; continuing without Redis', { error: err });
       redisClient = null;
     }
   }

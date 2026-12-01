@@ -1,4 +1,5 @@
 const https = require('https');
+const logger = require('../config/logger');
 
 const API_HOST = 'api.groq.com';
 const API_PATH = '/openai/v1/chat/completions';
@@ -130,8 +131,15 @@ const matchPromptKeywords = async (prompts, keywords) => {
     );
   }
 
+  const model = process.env.GROQ_MODEL || DEFAULT_MODEL;
+  logger.debug('Sending semantic prompt matching request to Groq', {
+    model,
+    inputChars: promptJson.length,
+    keywordCount: configuredKeywords.length
+  });
+
   const completion = await requestCompletion({
-    model: process.env.GROQ_MODEL || DEFAULT_MODEL,
+    model,
     messages: [
       {
         role: 'system',
@@ -166,7 +174,12 @@ const matchPromptKeywords = async (prompts, keywords) => {
     throw createGroqError('GROQ_INVALID_RESPONSE', 502, 'Groq response did not contain matchedKeywords');
   }
 
-  return sanitizeMatchedKeywords(result.matchedKeywords, configuredKeywords);
+  const matchedKeywords = sanitizeMatchedKeywords(result.matchedKeywords, configuredKeywords);
+  logger.debug('Groq semantic prompt matching completed', {
+    model,
+    matchedKeywordCount: matchedKeywords.length
+  });
+  return matchedKeywords;
 };
 
 module.exports = {

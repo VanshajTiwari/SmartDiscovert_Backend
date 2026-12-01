@@ -2,6 +2,7 @@ const Device = require('../models/Device');
 const BotConfig = require('../models/BotConfig');
 const User = require('../models/User');
 const crypto = require('crypto');
+const logger = require('../config/logger');
 
 /**
  * Register or update an Android device
@@ -49,7 +50,7 @@ const registerDevice = async (req, res, next) => {
         status: 'ONLINE',
         lastSeenAt: new Date()
       });
-      console.log(`[Device] Registered new device: ${deviceId}${username ? ` (owner: ${username})` : ''}`);
+      logger.info('Device registered', { deviceId, hasOwner: Boolean(username) });
     } else {
       // Update existing device attributes
       if (name && name !== 'Android Device') device.name = name;
@@ -60,7 +61,7 @@ const registerDevice = async (req, res, next) => {
       device.status = 'ONLINE';
       device.lastSeenAt = new Date();
       await device.save();
-      console.log(`[Device] Updated existing device: ${deviceId}`);
+      logger.info('Device updated', { deviceId });
     }
 
     // If username was provided, also add device to User's devices array
@@ -73,7 +74,7 @@ const registerDevice = async (req, res, next) => {
           await Promise.all([user.save(), device.save()]);
         }
       } catch (userErr) {
-        console.warn(`[Device] Pairing with user ${username} warning: ${userErr.message}`);
+        logger.warn('Device-to-user pairing failed', { deviceId, error: userErr });
       }
     }
 

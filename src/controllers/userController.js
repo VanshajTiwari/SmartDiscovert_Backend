@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const Device = require('../models/Device');
+const logger = require('../config/logger');
 
 /**
  * Seed or ensure default Super Admin exists in database
@@ -20,14 +21,14 @@ const seedAdminUser = async () => {
       });
       admin.setPassword(adminPassword);
       await admin.save();
-      console.log(`[Admin] Initialized Super Admin user: '${adminUsername}'`);
+      logger.info('Super admin user initialized');
     } else if (admin.role !== 'admin') {
       admin.role = 'admin';
       await admin.save();
     }
     return admin;
   } catch (err) {
-    console.warn(`[Admin] Seed admin warning: ${err.message}`);
+    logger.warn('Super admin seed failed', { error: err });
     return null;
   }
 };

@@ -3,6 +3,7 @@ const MatchingPreference = require('../models/MatchingPreference');
 const ProfileAnalysis = require('../models/ProfileAnalysis');
 const evaluationService = require('../services/evaluationService');
 const groqService = require('../services/groqService');
+const logger = require('../config/logger');
 
 const evaluateProfile = async (req, res, next) => {
   try {
@@ -73,6 +74,14 @@ const evaluateProfile = async (req, res, next) => {
       });
     }
 
+    logger.debug('Evaluating profile', {
+      deviceId: deviceId.trim(),
+      inputItemCount: Array.isArray(extractedData.prompts ?? extractedData.promptAnswers)
+        ? (extractedData.prompts ?? extractedData.promptAnswers).length
+        : Number(Boolean(extractedData.prompts ?? extractedData.promptAnswers)),
+      keywordCount: Array.isArray(preferences.promptKeywords) ? preferences.promptKeywords.length : 0
+    });
+
     const semanticPromptMatches = await groqService.matchPromptKeywords(
       extractedData.prompts ?? extractedData.promptAnswers ?? [],
       preferences.promptKeywords
@@ -92,6 +101,11 @@ const evaluateProfile = async (req, res, next) => {
       reasons: result.reasons
     });
 
+    logger.info('Profile evaluation saved', {
+      decision: result.decision,
+      score: result.score
+    });
+
     return res.status(200).json({
       success: true,
       data: {
@@ -102,6 +116,11 @@ const evaluateProfile = async (req, res, next) => {
     });
   } catch (error) {
     if (error.code && error.code.startsWith('GROQ_')) {
+      logger.error('Groq semantic prompt matching failed', {
+        code: error.code,
+        statusCode: error.statusCode,
+        error
+      });
       return res.status(error.statusCode || 502).json({
         success: false,
         error: error.message

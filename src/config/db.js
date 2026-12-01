@@ -1,14 +1,17 @@
 const mongoose = require('mongoose');
+const logger = require('./logger');
 
 let cachedConnection = null;
 
 const connectDB = async () => {
   // If already connected, reuse existing connection (crucial for Vercel/serverless environments)
   if (mongoose.connection.readyState === 1) {
+    logger.debug('Reusing active MongoDB connection');
     return mongoose.connection;
   }
 
   if (cachedConnection) {
+    logger.debug('Reusing pending MongoDB connection');
     return cachedConnection;
   }
 
@@ -25,33 +28,33 @@ const connectDB = async () => {
       maxPoolSize: 10,
     });
 
-    console.log(`[MongoDB] Connected successfully to database: ${cachedConnection.connection.name}`);
+    logger.info('MongoDB connected', { database: cachedConnection.connection.name });
 
     // Seed default super admin user on initial DB connection
     try {
       const { seedAdminUser } = require('../controllers/userController');
       await seedAdminUser();
     } catch (seedErr) {
-      console.warn(`[MongoDB] Admin seed check: ${seedErr.message}`);
+      logger.warn('Admin seed check failed', { error: seedErr });
     }
 
     mongoose.connection.on('error', (err) => {
-      console.error(`[MongoDB] Connection error: ${err.message}`);
+      logger.error('MongoDB connection error', { error: err });
     });
 
     mongoose.connection.on('disconnected', () => {
-      console.warn('[MongoDB] Connection lost. Attempting reconnect...');
+      logger.warn('MongoDB disconnected; reconnect will be attempted');
       cachedConnection = null;
     });
 
     mongoose.connection.on('reconnected', () => {
-      console.log('[MongoDB] Reconnected successfully.');
+      logger.info('MongoDB reconnected');
     });
 
     return cachedConnection;
   } catch (error) {
     cachedConnection = null;
-    console.error(`[MongoDB] Initial connection error: ${error.message}`);
+    logger.error('Initial MongoDB connection failed', { error });
     if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
       process.exit(1);
     }

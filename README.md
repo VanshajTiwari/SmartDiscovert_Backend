@@ -104,6 +104,8 @@ This starts:
    npm start
    ```
 
+Application logs are structured JSON and support `debug`, `info`, `warn`, and `error` levels through `LOG_LEVEL`. The default is `debug` outside production and `info` in production.
+
 ---
 
 ## 4. REST API Documentation
