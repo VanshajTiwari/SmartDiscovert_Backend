@@ -94,7 +94,8 @@ This starts:
    ```bash
    cp .env.example .env
    ```
-3. Start in development mode with hot-reloading:
+3. Add a Groq API key to the local `.env` as `GROQ_API_KEY` (create one at [Groq Console](https://console.groq.com/keys)). The default model is `llama-3.1-8b-instant`; set `GROQ_MODEL` to a model available to your Groq account. Keep the key server-side and out of source control.
+4. Start in development mode with hot-reloading:
    ```bash
    npm run dev
    ```
@@ -304,6 +305,56 @@ Returns status, last seen timestamps, and active sessions for all devices.
 
 #### `GET /analytics/device/:deviceId`
 Returns in-depth metrics and history for an individual device.
+
+### 4.6 Profile Evaluation
+
+#### `POST /analysis/evaluate`
+Headers: `x-api-token` (or `Authorization: Bearer <device-api-token>`) or `x-admin-key`.
+Evaluates an extracted profile against the matching preferences associated with the authenticated device or user. Admin requests must include `deviceId`; `userId` is optional.
+
+**Request Body:**
+```json
+{
+  "deviceId": "android-pixel7-987654",
+  "sessionId": "sess_1700650000000",
+  "hingeProfileId": "profile-123",
+  "extractedData": {
+    "age": 28,
+    "height": "5'4\"",
+    "habits": {
+      "smoking": "never",
+      "drugs": "never",
+      "alcohol": "socially"
+    },
+    "prompts": ["I enjoy hiking and cooking"]
+  }
+}
+```
+
+Authenticated device requests may omit `deviceId`; the server uses the authenticated device. Habits are compared with the configured smoking, drugs, and alcohol dealbreakers. Prompt keywords are matched against the `prompts` text.
+
+Scoring awards `+20` for age in range, `+15` for height in range, and `+10` per supplied non-dealbreaker habit; out-of-range age or height scores `-50`, and each matching habit dealbreaker scores `-100`. Each of up to three matched prompt keywords adds `+5`. Scores of 60 or higher return `RIGHT`; lower scores return `LEFT`.
+When prompt text and keywords are present, Groq semantically matches the free-text answers against the configured keywords. Only the prompt text and keyword list are sent; age, height, habits, and profile identifiers stay local. The API returns an explicit configuration/provider error rather than silently falling back if Groq is unavailable.
+
+**Response (200 OK):**
+```json
+{
+  "success": true,
+  "data": {
+    "decision": "RIGHT",
+    "score": 80,
+    "reasons": [
+      "Age 28 is within the preferred range (18-99): +20.",
+      "Height 64 inches is within the preferred range (48-84): +15.",
+      "Smoking is acceptable based on the configured dealbreakers: +10.",
+      "Drugs is acceptable based on the configured dealbreakers: +10.",
+      "Alcohol is acceptable based on the configured dealbreakers: +10.",
+      "Prompt keywords matched (hiking, cooking, music): +15."
+    ]
+  }
+}
+```
+The response's `reasons` array contains the explanation for each scored criterion. The endpoint is available at `/api/v1/analysis/evaluate` and `/v1/analysis/evaluate`.
 
 ---
 

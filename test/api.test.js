@@ -11,6 +11,8 @@ const BotConfig = require('../src/models/BotConfig');
 const Session = require('../src/models/Session');
 const EventLog = require('../src/models/EventLog');
 const CommandQueue = require('../src/models/CommandQueue');
+const evaluationService = require('../src/services/evaluationService');
+const groqService = require('../src/services/groqService');
 
 assert(Device && Device.schema, 'Device model is missing or malformed');
 assert(BotConfig && BotConfig.schema, 'BotConfig model is missing or malformed');
@@ -18,6 +20,71 @@ assert(Session && Session.schema, 'Session model is missing or malformed');
 assert(EventLog && EventLog.schema, 'EventLog model is missing or malformed');
 assert(CommandQueue && CommandQueue.schema, 'CommandQueue model is missing or malformed');
 console.log('✓ Mongoose models initialized successfully');
+
+assert.deepStrictEqual(
+  groqService.sanitizeMatchedKeywords(
+    ['HIKING', 'not-configured', 'hiking', 'cooking', 'music', 'travel'],
+    ['hiking', 'cooking', 'music', 'travel']
+  ),
+  ['hiking', 'cooking', 'music'],
+  'Groq matches must be limited to configured keywords and capped at three'
+);
+
+// 1a. Profile evaluation scoring and height parsing
+assert.strictEqual(evaluationService.parseHeightToInches('5\'4"'), 64);
+assert.strictEqual(evaluationService.parseHeightToInches('165 cm'), 64.96);
+assert.strictEqual(evaluationService.parseHeightToInches('not a height'), null);
+
+const evaluation = evaluationService.evaluateProfile({
+  age: 28,
+  height: '5\'4"',
+  habits: { smoking: 'never', drugs: 'never', alcohol: 'socially' },
+  prompts: 'I enjoy HIKING, cooking, music, and travel'
+}, {
+  ageRange: { min: 18, max: 99 },
+  heightRange: { minInches: 48, maxInches: 84 },
+  habits: {
+    smokingDealbreakers: ['daily'],
+    drugsDealbreakers: ['often'],
+    alcoholDealbreakers: ['heavily']
+  },
+  promptKeywords: ['hiking', 'cooking', 'music', 'travel']
+}, ['hiking', 'cooking', 'music']);
+assert.strictEqual(evaluation.score, 80, 'Prompt keyword bonus must be capped at three matches');
+assert.strictEqual(evaluation.decision, 'RIGHT', 'Score of 60 or more must return RIGHT');
+
+const thresholdEvaluation = evaluationService.evaluateProfile({
+  age: 28,
+  height: '5\'4"',
+  habits: { smoking: 'never', drugs: 'never' },
+  prompts: ['I enjoy hiking']
+}, {
+  ageRange: { min: 18, max: 99 },
+  heightRange: { minInches: 48, maxInches: 84 },
+  habits: { smokingDealbreakers: [], drugsDealbreakers: [] },
+  promptKeywords: ['hiking']
+});
+assert.strictEqual(thresholdEvaluation.score, 60);
+assert.strictEqual(thresholdEvaluation.decision, 'RIGHT', 'A score of exactly 60 must return RIGHT');
+
+const dealbreakerEvaluation = evaluationService.evaluateProfile({
+  age: 17,
+  height: '90 inches',
+  habits: { smoking: 'daily', drugs: 'often', alcohol: 'heavily' },
+  prompts: 'No matching terms'
+}, {
+  ageRange: { min: 18, max: 99 },
+  heightRange: { minInches: 48, maxInches: 84 },
+  habits: {
+    smokingDealbreakers: ['daily'],
+    drugsDealbreakers: ['often'],
+    alcoholDealbreakers: ['heavily']
+  },
+  promptKeywords: ['hiking']
+});
+assert.strictEqual(dealbreakerEvaluation.score, -400);
+assert.strictEqual(dealbreakerEvaluation.decision, 'LEFT');
+console.log('✓ Profile evaluation scoring and height parsing verified');
 
 // 2. Token generation test
 const token = Device.generateToken();
