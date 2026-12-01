@@ -138,13 +138,17 @@ if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
 // Graceful shutdown handling (for standalone process)
 const handleShutdown = async (signal) => {
   console.log(`\n[Process] Received ${signal}. Gracefully shutting down...`);
-  server.close(() => {
+  server.close(async () => {
     console.log('[HTTP] Server closed.');
     const mongoose = require('mongoose');
-    mongoose.connection.close(false, () => {
+    try {
+      await mongoose.connection.close(false);
       console.log('[MongoDB] Connection closed.');
       process.exit(0);
-    });
+    } catch (error) {
+      console.error('[MongoDB] Error closing connection:', error.message);
+      process.exitCode = 1;
+    }
   });
 };
 
