@@ -11,7 +11,7 @@ const notFoundHandler = (req, res, next) => {
 };
 
 const errorHandler = (err, req, res, next) => {
-  let statusCode = err.statusCode || res.statusCode !== 200 ? res.statusCode : 500;
+  let statusCode = err.statusCode || (res.statusCode !== 200 ? res.statusCode : 500);
   if (statusCode === 200) statusCode = 500;
   let message = err.message || 'Internal Server Error';
 

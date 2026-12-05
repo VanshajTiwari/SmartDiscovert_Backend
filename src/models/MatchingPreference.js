@@ -25,6 +25,17 @@ const matchingPreferenceSchema = new mongoose.Schema({
   promptKeywords: {
     type: [String],
     default: () => []
+  },
+  personaStyle: {
+    type: String,
+    enum: ['AUTO', 'JOLLY', 'ADVENTUROUS', 'WITTY', 'CHILL', 'INTELLECTUAL', 'CUSTOM'],
+    default: 'AUTO',
+    uppercase: true,
+    trim: true
+  },
+  useKeywordPrefs: {
+    type: Boolean,
+    default: false
   }
 }, {
   timestamps: true

@@ -10,7 +10,11 @@ const parseHeightToInches = (height) => {
     return null;
   }
 
-  const value = height.trim();
+  const value = height.trim()
+    .replace(/[’‘′`]/g, "'")
+    .replace(/[”″]/g, '"')
+    .replace(/''/g, '"')
+    .replace(/\s*,\s*/g, ' ');
   const centimeters = value.match(/^(\d+(?:\.\d+)?)\s*cm$/i);
   if (centimeters) {
     const inches = Number(centimeters[1]) / 2.54;
@@ -75,6 +79,7 @@ class EvaluationService {
     const profile = extractedData || {};
     const matchingPreferences = preferences || {};
     let score = 0;
+    let hasHardRejection = false;
     const reasons = [];
 
     const ageValue = profile.age;
@@ -89,6 +94,7 @@ class EvaluationService {
         reasons.push(`Age ${age} is within the preferred range (${minAge}-${maxAge}): +20.`);
       } else {
         score -= 50;
+        hasHardRejection = true;
         reasons.push(`Age ${age} is outside the preferred range (${minAge}-${maxAge}): -50.`);
       }
     } else {
@@ -107,6 +113,7 @@ class EvaluationService {
         reasons.push(`Height ${heightInches} inches is within the preferred range (${minHeight}-${maxHeight}): +15.`);
       } else if (heightInches !== null) {
         score -= 50;
+        hasHardRejection = true;
         reasons.push(`Height ${heightInches} inches is outside the preferred range (${minHeight}-${maxHeight}): -50.`);
       } else {
         reasons.push('Height could not be parsed; no height points were added.');
@@ -136,6 +143,7 @@ class EvaluationService {
 
       if (matchedDealbreaker) {
         score -= 100;
+        hasHardRejection = true;
         reasons.push(`${category.label} value "${matchedDealbreaker}" matches a dealbreaker: -100.`);
       } else {
         score += 10;
@@ -146,14 +154,19 @@ class EvaluationService {
     const prompts = profile.prompts ?? profile.promptAnswers ?? [];
     const promptText = getPromptText(prompts);
     const keywords = [...new Set(normalizeStrings(matchingPreferences.promptKeywords))];
-    const matchedKeywords = semanticPromptMatches === undefined
-      ? keywords.filter(keyword => promptText.includes(keyword)).slice(0, 3)
-      : [...new Set(normalizeStrings(semanticPromptMatches)
-        .map(match => keywords.find(keyword => keyword === match))
-        .filter(Boolean))].slice(0, 3);
+    const useKeywords = matchingPreferences.useKeywordPrefs !== false;
+    const matchedKeywords = !useKeywords
+      ? []
+      : (semanticPromptMatches === undefined
+        ? keywords.filter(keyword => promptText.includes(keyword)).slice(0, 3)
+        : [...new Set(normalizeStrings(semanticPromptMatches)
+          .map(match => keywords.find(keyword => keyword === match))
+          .filter(Boolean))].slice(0, 3));
 
     score += matchedKeywords.length * 5;
-    if (matchedKeywords.length > 0) {
+    if (!useKeywords) {
+      reasons.push('Keyword filter matching is disabled; evaluated without keyword requirement.');
+    } else if (matchedKeywords.length > 0) {
       reasons.push(`Prompt keywords matched (${matchedKeywords.join(', ')}): +${matchedKeywords.length * 5}.`);
     } else {
       reasons.push('No configured prompt keywords matched: +0.');
@@ -161,8 +174,73 @@ class EvaluationService {
 
     return {
       score,
-      decision: score >= 60 ? 'RIGHT' : 'LEFT',
-      reasons
+      reasons,
+      hasHardRejection,
+      matchedKeywords
+    };
+  }
+
+  buildConfidenceOutcome({
+    ruleResult,
+    aiResult,
+    useKeywordPrefs = false,
+    effectiveKeywords = [],
+    prompts = []
+  }) {
+    const hasPrompts = Boolean(getPromptText(prompts).trim());
+    const detectedPersona = aiResult?.detectedPersona || 'Chill';
+
+    if (ruleResult.hasHardRejection) {
+      const confidence = Number(Math.max(0.05, Math.min(0.35, 0.35 + ruleResult.score / 1000)).toFixed(2));
+      const summary = ruleResult.reasons.find(r => r.includes('-50') || r.includes('-100'))
+        || 'Profile failed core age, height, or habit dealbreakers';
+      return {
+        score: confidence,
+        reason: summary,
+        reasons: ruleResult.reasons,
+        suggestedComment: aiResult?.suggestedComment || null,
+        detectedPersona
+      };
+    }
+
+    const activeKeywords = normalizeStrings(effectiveKeywords);
+    if (useKeywordPrefs && activeKeywords.length > 0 && ruleResult.matchedKeywords.length === 0) {
+      const confidence = Number(Math.min(0.49, 0.25 + Math.max(0, ruleResult.score) / 200).toFixed(2));
+      return {
+        score: confidence,
+        reason: 'No configured prompt keywords matched',
+        reasons: ruleResult.reasons,
+        suggestedComment: aiResult?.suggestedComment || null,
+        detectedPersona
+      };
+    }
+
+    const ruleRatio = Math.min(1, Math.max(0, ruleResult.score) / 65);
+    const keywordBonus = ruleResult.matchedKeywords.length > 0 ? 0.05 : 0;
+
+    let confidence;
+    if (aiResult) {
+      confidence = Number(Math.min(1, Math.max(0, 0.35 * ruleRatio + 0.65 * aiResult.aiFitScore + keywordBonus)).toFixed(2));
+    } else {
+      confidence = Number(Math.min(0.95, Math.max(0, ruleRatio + keywordBonus)).toFixed(2));
+    }
+
+    const summary = aiResult?.reason
+      || 'Profile scored against configured preferences';
+
+    const reasons = aiResult?.reason
+      ? [aiResult.reason, ...ruleResult.reasons]
+      : ruleResult.reasons;
+
+    const suggestedComment = aiResult?.suggestedComment
+      || (hasPrompts ? 'Your prompts caught my eye—what is the story behind your favorite one?' : null);
+
+    return {
+      score: confidence,
+      reason: summary,
+      reasons,
+      suggestedComment,
+      detectedPersona
     };
   }
 }

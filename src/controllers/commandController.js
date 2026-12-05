@@ -6,7 +6,7 @@ const commandService = require('../services/commandService');
  */
 const sendCommand = async (req, res, next) => {
   try {
-    const { deviceId, command, payload } = req.body;
+    const { deviceId, command, payload } = req.body || {};
 
     if (!deviceId || !command) {
       return res.status(400).json({
@@ -57,7 +57,7 @@ const getPendingCommands = async (req, res, next) => {
 const acknowledgeCommand = async (req, res, next) => {
   try {
     const { commandId } = req.params;
-    const { status, resultMessage } = req.body;
+    const { status, resultMessage } = req.body || {};
 
     const command = await commandService.acknowledgeCommand(
       commandId,

@@ -1,7 +1,29 @@
 const Device = require('../models/Device');
 const BotConfig = require('../models/BotConfig');
 const Session = require('../models/Session');
+const User = require('../models/User');
 const logger = require('../config/logger');
+
+const DEFAULT_ADMIN_API_KEY = 'hb_admin_secret_99f2b8a071c3';
+const getExpectedAdminKey = () => process.env.ADMIN_API_KEY || DEFAULT_ADMIN_API_KEY;
+
+const extractBearerToken = (req) => {
+  if (!req.headers.authorization) return null;
+  const parts = req.headers.authorization.split(' ');
+  if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
+    return parts[1];
+  }
+  if (parts.length === 1) {
+    return parts[0];
+  }
+  return null;
+};
+
+const extractAdminKey = (req) => (
+  req.headers['x-admin-key'] || req.query?.adminKey || req.body?.adminKey || null
+);
+
+const isValidAdminKey = (key) => Boolean(key && key === getExpectedAdminKey());
 
 /**
  * Middleware to authenticate requests originating from registered Android devices.
@@ -130,16 +152,16 @@ const requireDeviceAuth = async (req, res, next) => {
  * Checks 'x-admin-key' against ADMIN_API_KEY environment variable.
  */
 const requireAdminAuth = (req, res, next) => {
-  const adminKey = req.headers['x-admin-key'] || req.query?.adminKey || req.body?.adminKey;
-  const expectedKey = process.env.ADMIN_API_KEY || 'admin-dev-secret-key-12345';
+  const adminKey = extractAdminKey(req);
 
-  if (!adminKey || adminKey !== expectedKey) {
+  if (!isValidAdminKey(adminKey)) {
     return res.status(401).json({
       success: false,
       error: 'Unauthorized: Invalid or missing x-admin-key header.'
     });
   }
 
+  req.isAdmin = true;
   next();
 };
 
@@ -147,10 +169,9 @@ const requireAdminAuth = (req, res, next) => {
  * Flexible middleware that accepts either device token, deviceId fallback, or admin key.
  */
 const requireDeviceOrAdminAuth = async (req, res, next) => {
-  const adminKey = req.headers['x-admin-key'] || req.query?.adminKey || req.body?.adminKey;
-  const expectedKey = process.env.ADMIN_API_KEY || 'admin-dev-secret-key-12345';
+  const adminKey = extractAdminKey(req);
 
-  if (adminKey && adminKey === expectedKey) {
+  if (isValidAdminKey(adminKey)) {
     req.isAdmin = true;
     return next();
   }
@@ -158,8 +179,48 @@ const requireDeviceOrAdminAuth = async (req, res, next) => {
   return requireDeviceAuth(req, res, next);
 };
 
+/**
+ * Flexible middleware for dashboard/client routes that accept Admin key,
+ * User API key (x-api-key / x-user-key / Bearer usr_...), or Device token.
+ */
+const requireClientOrAdminAuth = async (req, res, next) => {
+  try {
+    const adminKey = extractAdminKey(req);
+    if (isValidAdminKey(adminKey)) {
+      req.isAdmin = true;
+      return next();
+    }
+
+    const bearer = extractBearerToken(req);
+    const userKey = req.headers['x-api-key']
+      || req.headers['x-user-key']
+      || (bearer && bearer.startsWith('usr_') ? bearer : null);
+
+    if (userKey) {
+      const user = await User.findOne({ apiKey: userKey });
+      if (!user) {
+        return res.status(401).json({
+          success: false,
+          error: 'Unauthorized: Invalid user API key.'
+        });
+      }
+      req.user = user;
+      if (user.role === 'admin') {
+        req.isAdmin = true;
+      }
+      return next();
+    }
+
+    return requireDeviceAuth(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
+  getExpectedAdminKey,
   requireDeviceAuth,
   requireAdminAuth,
-  requireDeviceOrAdminAuth
+  requireDeviceOrAdminAuth,
+  requireClientOrAdminAuth
 };

@@ -68,10 +68,19 @@ const registerDevice = async (req, res, next) => {
     if (username) {
       try {
         const user = await User.findOne({ username });
-        if (user && !user.devices.includes(device._id)) {
-          user.devices.push(device._id);
-          device.userId = user._id;
-          await Promise.all([user.save(), device.save()]);
+        if (user) {
+          const ops = [];
+          if (!device.userId || device.userId.toString() !== user._id.toString()) {
+            device.userId = user._id;
+            ops.push(device.save());
+          }
+          if (!user.devices.some(id => id.toString() === device._id.toString())) {
+            user.devices.push(device._id);
+            ops.push(user.save());
+          }
+          if (ops.length > 0) {
+            await Promise.all(ops);
+          }
         }
       } catch (userErr) {
         logger.warn('Device-to-user pairing failed', { deviceId, error: userErr });

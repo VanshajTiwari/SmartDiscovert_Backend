@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const Device = require('../models/Device');
+const { getExpectedAdminKey } = require('../middlewares/authMiddleware');
 const logger = require('../config/logger');
 
 /**
@@ -9,7 +10,7 @@ const seedAdminUser = async () => {
   try {
     const adminUsername = (process.env.ADMIN_USERNAME || 'admin').toLowerCase().trim();
     const adminPassword = process.env.ADMIN_PASSWORD || 'HingeBotAdmin_Secret2026!';
-    const adminKey = process.env.ADMIN_API_KEY || 'hb_admin_secret_99f2b8a071c3';
+    const adminKey = getExpectedAdminKey();
 
     let admin = await User.findOne({ username: adminUsername });
 
@@ -189,8 +190,10 @@ const getProfile = async (req, res, next) => {
  */
 const claimDevice = async (req, res, next) => {
   try {
-    const apiKey = req.headers['x-api-key'] || req.headers['x-user-key'];
-    const { deviceId, username } = req.body;
+    const apiKey = req.headers['x-api-key']
+      || req.headers['x-user-key']
+      || (req.headers.authorization ? req.headers.authorization.replace(/^Bearer /i, '').trim() : null);
+    const { deviceId, username } = req.body || {};
 
     if (!deviceId) {
       return res.status(400).json({ success: false, error: 'deviceId is required' });

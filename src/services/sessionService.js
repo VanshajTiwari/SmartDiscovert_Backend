@@ -3,6 +3,16 @@ const Device = require('../models/Device');
 const EventLog = require('../models/EventLog');
 const { v4: uuidv4 } = require('uuid');
 
+const VALID_EVENT_TYPES = new Set([
+  'SESSION_STARTED',
+  'STEP_RIGHT',
+  'STEP_LEFT',
+  'STEP_SKIPPED',
+  'SESSION_STOPPED',
+  'SESSION_ERROR',
+  'CAP_REACHED'
+]);
+
 class SessionService {
   /**
    * Starts a new session or updates an existing one
@@ -113,25 +123,43 @@ class SessionService {
    */
   async recordBatchEvents({ sessionId, deviceId, events = [] }) {
     if (!Array.isArray(events) || events.length === 0) {
-      return { insertedCount: 0 };
+      return { insertedCount: 0, skippedCount: 0 };
     }
 
     let rightInc = 0;
     let leftInc = 0;
+    let skippedCount = 0;
+    const formattedEvents = [];
 
-    const formattedEvents = events.map(evt => {
-      if (evt.eventType === 'STEP_RIGHT') rightInc++;
-      if (evt.eventType === 'STEP_LEFT') leftInc++;
+    for (const evt of events) {
+      if (!evt || typeof evt !== 'object' || typeof evt.eventType !== 'string') {
+        skippedCount++;
+        continue;
+      }
 
-      return {
+      const normalizedType = evt.eventType.trim().toUpperCase();
+      if (!VALID_EVENT_TYPES.has(normalizedType)) {
+        skippedCount++;
+        continue;
+      }
+
+      if (normalizedType === 'STEP_RIGHT') rightInc++;
+      if (normalizedType === 'STEP_LEFT') leftInc++;
+
+      const parsedDate = evt.timestamp ? new Date(evt.timestamp) : new Date();
+      formattedEvents.push({
         sessionId: evt.sessionId || sessionId,
         deviceId: evt.deviceId || deviceId,
-        eventType: evt.eventType,
-        detail: evt.detail || '',
-        metadata: evt.metadata || {},
-        timestamp: evt.timestamp ? new Date(evt.timestamp) : new Date()
-      };
-    });
+        eventType: normalizedType,
+        detail: typeof evt.detail === 'string' ? evt.detail : '',
+        metadata: evt.metadata && typeof evt.metadata === 'object' ? evt.metadata : {},
+        timestamp: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate
+      });
+    }
+
+    if (formattedEvents.length === 0) {
+      return { insertedCount: 0, skippedCount };
+    }
 
     const result = await EventLog.insertMany(formattedEvents, { ordered: false });
 
@@ -149,7 +177,7 @@ class SessionService {
       );
     }
 
-    return { insertedCount: result.length };
+    return { insertedCount: result.length, skippedCount };
   }
 
   /**

@@ -2,6 +2,7 @@ const Device = require('../models/Device');
 const Session = require('../models/Session');
 const EventLog = require('../models/EventLog');
 const CommandQueue = require('../models/CommandQueue');
+const { getExpectedAdminKey } = require('../middlewares/authMiddleware');
 const logger = require('../config/logger');
 
 let ioInstance = null;
@@ -21,7 +22,7 @@ const initSocketHandler = (io) => {
     try {
       const token = socket.handshake.auth?.token || socket.handshake.query?.token;
       const deviceId = socket.handshake.auth?.deviceId || socket.handshake.query?.deviceId;
-      const isAdmin = socket.handshake.auth?.adminKey === (process.env.ADMIN_API_KEY || 'admin-dev-secret-key-12345');
+      const isAdmin = socket.handshake.auth?.adminKey === getExpectedAdminKey();
 
       if (isAdmin) {
         socket.isAdmin = true;

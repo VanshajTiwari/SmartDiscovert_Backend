@@ -1,5 +1,14 @@
 const sessionService = require('../services/sessionService');
 
+const VALID_SESSION_STATES = new Set(['IDLE', 'RUNNING', 'PAUSED', 'STOPPED', 'ERROR']);
+
+const toNonNegativeInt = (value, fallback = 0) => {
+  if (value === undefined || value === null || value === '') return fallback;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return Math.floor(num);
+};
+
 /**
  * Create or initialize a session
  * POST /api/v1/sessions/start
@@ -42,11 +51,20 @@ const heartbeat = async (req, res, next) => {
       || req.body?.session_id 
       || `sess_${deviceId}`;
 
-    const state = req.body?.state || req.body?.sessionState || 'RUNNING';
-    const rightCount = Number(req.body?.rightCount ?? req.body?.right_count ?? 0);
-    const leftCount = Number(req.body?.leftCount ?? req.body?.left_count ?? 0);
-    const totalCount = Number(req.body?.totalCount ?? req.body?.total_count ?? (rightCount + leftCount));
-    const durationSeconds = Number(req.body?.durationSeconds ?? req.body?.duration_seconds ?? req.body?.duration ?? 0);
+    const rawState = typeof (req.body?.state || req.body?.sessionState) === 'string'
+      ? (req.body?.state || req.body?.sessionState).trim().toUpperCase()
+      : 'RUNNING';
+    const state = VALID_SESSION_STATES.has(rawState) ? rawState : 'RUNNING';
+    const rightCount = toNonNegativeInt(req.body?.rightCount ?? req.body?.right_count, 0);
+    const leftCount = toNonNegativeInt(req.body?.leftCount ?? req.body?.left_count, 0);
+    const totalCount = toNonNegativeInt(
+      req.body?.totalCount ?? req.body?.total_count,
+      rightCount + leftCount
+    );
+    const durationSeconds = toNonNegativeInt(
+      req.body?.durationSeconds ?? req.body?.duration_seconds ?? req.body?.duration,
+      0
+    );
 
     const session = await sessionService.processHeartbeat({
       sessionId,
@@ -84,13 +102,16 @@ const stopSession = async (req, res, next) => {
       || `sess_${deviceId}`;
 
     const stopReason = req.body?.stopReason || req.body?.stop_reason || 'COMPLETED';
-    const durationSeconds = req.body?.durationSeconds ?? req.body?.duration_seconds ?? req.body?.duration;
+    const rawDuration = req.body?.durationSeconds ?? req.body?.duration_seconds ?? req.body?.duration;
+    const durationSeconds = rawDuration !== undefined && rawDuration !== null && rawDuration !== ''
+      ? toNonNegativeInt(rawDuration, undefined)
+      : undefined;
 
     const session = await sessionService.stopSession({
       sessionId,
       deviceId,
       stopReason,
-      durationSeconds: durationSeconds !== undefined ? Number(durationSeconds) : undefined
+      durationSeconds
     });
 
     res.status(200).json({
@@ -176,11 +197,13 @@ const getSession = async (req, res, next) => {
 const listSessions = async (req, res, next) => {
   try {
     const { deviceId, state, page, limit } = req.query;
+    const parsedPage = parseInt(page || '1', 10);
+    const parsedLimit = parseInt(limit || '20', 10);
     const result = await sessionService.listSessions({
       deviceId,
       state,
-      page: parseInt(page || '1', 10),
-      limit: parseInt(limit || '20', 10)
+      page: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
+      limit: Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 100) : 20
     });
 
     res.status(200).json({

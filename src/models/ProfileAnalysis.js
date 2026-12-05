@@ -21,13 +21,38 @@ const profileAnalysisSchema = new mongoose.Schema({
   score: {
     type: Number
   },
+  rawScore: {
+    type: Number
+  },
   decision: {
     type: String,
     enum: ['RIGHT', 'LEFT']
   },
+  reason: {
+    type: String
+  },
   reasons: {
     type: [String],
     default: () => []
+  },
+  suggestedComment: {
+    type: String,
+    default: null
+  },
+  detectedPersona: {
+    type: String,
+    default: null
+  },
+  personaStyle: {
+    type: String,
+    default: 'AUTO'
+  },
+  useKeywordPrefs: {
+    type: Boolean,
+    default: false
+  },
+  matchMode: {
+    type: String
   },
   evaluatedAt: {
     type: Date,

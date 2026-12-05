@@ -42,7 +42,7 @@ const getConfig = async (req, res, next) => {
 const updateConfig = async (req, res, next) => {
   try {
     const { deviceId } = req.params;
-    const updates = req.body;
+    const updates = req.body || {};
 
     const device = await Device.findOne({ deviceId });
     if (!device) {
@@ -72,10 +72,35 @@ const updateConfig = async (req, res, next) => {
       }
     }
 
+    const existingConfig = await BotConfig.findOne({ deviceHardwareId: deviceId }).lean();
+    const effectiveCycleSize = cleanUpdate.cycleSize ?? existingConfig?.cycleSize ?? 10;
+    const effectiveMaxRights = cleanUpdate.maxRightsPerCycle ?? existingConfig?.maxRightsPerCycle ?? 4;
+    const effectiveMinDelay = cleanUpdate.minStepDelayMs ?? existingConfig?.minStepDelayMs ?? 800;
+    const effectiveMaxDelay = cleanUpdate.maxStepDelayMs ?? existingConfig?.maxStepDelayMs ?? 1500;
+
+    if (Number(effectiveMaxRights) > Number(effectiveCycleSize)) {
+      return res.status(400).json({
+        success: false,
+        error: 'maxRightsPerCycle cannot exceed cycleSize'
+      });
+    }
+    if (Number(effectiveMinDelay) > Number(effectiveMaxDelay)) {
+      return res.status(400).json({
+        success: false,
+        error: 'minStepDelayMs cannot exceed maxStepDelayMs'
+      });
+    }
+
     const config = await BotConfig.findOneAndUpdate(
       { deviceHardwareId: deviceId },
-      { $set: cleanUpdate },
-      { new: true, upsert: true, runValidators: true }
+      {
+        $set: cleanUpdate,
+        $setOnInsert: {
+          deviceId: device._id,
+          deviceHardwareId: device.deviceId
+        }
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
     );
 
     // Push updated parameters over WebSocket to the live Android client

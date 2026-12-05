@@ -19,6 +19,7 @@ const sessionRoutes = require('./src/routes/sessionRoutes');
 const commandRoutes = require('./src/routes/commandRoutes');
 const analyticsRoutes = require('./src/routes/analyticsRoutes');
 const evaluationRoutes = require('./src/routes/evaluationRoutes');
+const preferenceRoutes = require('./src/routes/preferenceRoutes');
 const userRoutes = require('./src/routes/userRoutes');
 const sessionController = require('./src/controllers/sessionController');
 const { requireDeviceOrAdminAuth } = require('./src/middlewares/authMiddleware');
@@ -106,6 +107,7 @@ app.use(['/api/v1/sessions', '/v1/sessions'], sessionRoutes);
 app.use(['/api/v1/commands', '/v1/commands'], commandRoutes);
 app.use(['/api/v1/analytics', '/v1/analytics'], analyticsRoutes);
 app.use(['/api/v1/analysis', '/v1/analysis'], evaluationRoutes);
+app.use(['/api/v1/preferences', '/v1/preferences'], preferenceRoutes);
 
 // Dedicated route matching Section 4 specification: POST /api/v1/events/batch
 app.post(['/api/v1/events/batch', '/v1/events/batch'], requireDeviceOrAdminAuth, sessionController.recordBatchEvents);

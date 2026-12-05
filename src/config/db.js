@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const logger = require('./logger');
 
 let cachedConnection = null;
+let listenersRegistered = false;
 
 const connectDB = async () => {
   // If already connected, reuse existing connection (crucial for Vercel/serverless environments)
@@ -38,18 +39,21 @@ const connectDB = async () => {
       logger.warn('Admin seed check failed', { error: seedErr });
     }
 
-    mongoose.connection.on('error', (err) => {
-      logger.error('MongoDB connection error', { error: err });
-    });
+    if (!listenersRegistered) {
+      listenersRegistered = true;
+      mongoose.connection.on('error', (err) => {
+        logger.error('MongoDB connection error', { error: err });
+      });
 
-    mongoose.connection.on('disconnected', () => {
-      logger.warn('MongoDB disconnected; reconnect will be attempted');
-      cachedConnection = null;
-    });
+      mongoose.connection.on('disconnected', () => {
+        logger.warn('MongoDB disconnected; reconnect will be attempted');
+        cachedConnection = null;
+      });
 
-    mongoose.connection.on('reconnected', () => {
-      logger.info('MongoDB reconnected');
-    });
+      mongoose.connection.on('reconnected', () => {
+        logger.info('MongoDB reconnected');
+      });
+    }
 
     return cachedConnection;
   } catch (error) {
